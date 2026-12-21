@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-21T00:00:00.000Z",
+  "players": [
+    {
+      "username": "NEONFOX",
+      "score": 18420,
+      "quote": "Read the gap. Own the landing.",
+      "date": "2026-12-20T18:00:00.000Z"
+    },
+    {
+      "username": "KAIRO",
+      "score": 16280,
+      "quote": "One more clean attempt.",
+      "date": "2026-12-19T14:00:00.000Z"
+    },
+    {
+      "username": "VEXEL",
+      "score": 14850,
+      "quote": "Rhythm over panic.",
+      "date": "2026-12-18T12:00:00.000Z"
+    }
+  ]
+}
