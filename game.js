@@ -1,14 +1,14 @@
 (() => {
-  const MAX_MP3_BYTES = 200 * 1024 * 1024; // 200 MB
-  const STORAGE_KEYS = {
+  const MAX_MP3_BYTES = 200 * 1024 * 1024;
+  const KEYS = {
     user: 'yaradash_user',
     color: 'yaradash_color',
     keybind: 'yaradash_keybind',
     fx: 'yaradash_fx',
     leaderboard: 'yaradash_leaderboard',
+    feedUrl: 'yaradash_feed_url',
   };
 
-  // DOM Elements
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
   const hud = document.getElementById('hud');
@@ -26,88 +26,126 @@
   const btnRebind = document.getElementById('btnRebind');
   const hintKey = document.getElementById('hintKey');
   const chkFx = document.getElementById('chkFx');
+  const lbSyncStatus = document.getElementById('lbSyncStatus');
+  const jsonFeedUrlInput = document.getElementById('jsonFeedUrl');
+  const jsonSnapshot = document.getElementById('jsonSnapshot');
 
-  // Audio State
   let audioCtx = null;
   let muted = false;
   let customMusicAudio = null;
   let customJumpUrl = null;
-
-  // Background Image
   let customBgImg = null;
 
-  // Settings & Persistence
-  let playerName = localStorage.getItem(STORAGE_KEYS.user) || 'Guest';
-  let accentColor = localStorage.getItem(STORAGE_KEYS.color) || '#00f5d4';
-  let jumpKey = localStorage.getItem(STORAGE_KEYS.keybind) || 'Space';
-  let fxEnabled = localStorage.getItem(STORAGE_KEYS.fx) !== 'false';
+  let playerName = localStorage.getItem(KEYS.user) || 'GUEST';
+  let accentColor = localStorage.getItem(KEYS.color) || '#00f5d4';
+  let jumpKey = localStorage.getItem(KEYS.keybind) || 'Space';
+  let fxEnabled = localStorage.getItem(KEYS.fx) !== 'false';
+  let feedUrl = localStorage.getItem(KEYS.feedUrl) || './leaderboard.json';
   let speedMultiplier = 1;
   let listeningForKey = false;
-  let lastTop10EntryIndex = -1;
+  let lastTop10Index = -1;
 
-  // Default Leaderboard
-  const defaultLeaderboard = [
-    { name: 'DashMaster', score: 1200, quote: 'Feel the beat, beat the spikes!' },
-    { name: 'NeonPulse', score: 950, quote: 'One more try... always.' },
-    { name: 'CubeQueen', score: 780, quote: 'Gravity is just a suggestion.' },
+  const fallbackBoard = [
+    { name: 'ApexCube', score: 1450, quote: 'Precision over panic.' },
+    { name: 'VectorZero', score: 1120, quote: 'Clean lines, zero hesitation.' },
+    { name: 'PulseGrid', score: 890, quote: 'One frame early is still alive.' },
   ];
 
-  let leaderboard = loadLeaderboard();
+  let leaderboard = loadLocalBoard();
 
-  function loadLeaderboard() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.leaderboard));
-      if (Array.isArray(saved) && saved.length) return saved;
-    } catch {}
-    return [...defaultLeaderboard];
+  function normalizeEntries(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter(e => e && typeof e.name === 'string' && Number.isFinite(Number(e.score)))
+      .map(e => ({
+        name: e.name.trim().slice(0, 18) || 'GUEST',
+        score: Math.max(0, Math.floor(Number(e.score))),
+        quote: typeof e.quote === 'string' ? e.quote.trim().slice(0, 80) : '',
+      }));
   }
 
-  function saveLeaderboard() {
-    leaderboard.sort((a, b) => b.score - a.score);
-    leaderboard = leaderboard.slice(0, 10);
-    localStorage.setItem(STORAGE_KEYS.leaderboard, JSON.stringify(leaderboard));
+  function loadLocalBoard() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(KEYS.leaderboard));
+      const clean = normalizeEntries(parsed);
+      if (clean.length) return sortTop10(clean);
+    } catch {}
+    return [...fallbackBoard];
+  }
+
+  function sortTop10(list) {
+    return [...list].sort((a, b) => b.score - a.score).slice(0, 10);
+  }
+
+  function saveLocalBoard() {
+    leaderboard = sortTop10(leaderboard);
+    localStorage.setItem(KEYS.leaderboard, JSON.stringify(leaderboard));
     renderLeaderboard();
   }
 
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
   function renderLeaderboard() {
-    const container = document.getElementById('leaderboardList');
-    container.innerHTML = '';
+    const list = document.getElementById('leaderboardList');
+    list.innerHTML = '';
     leaderboard.forEach((entry, idx) => {
       const row = document.createElement('div');
-      row.className = 'lb-item';
+      row.className = 'lb-row';
       row.innerHTML = `
-        <div class="lb-left">
-          <span class="lb-rank">#${idx + 1}</span>
-          <div>
-            <div class="lb-name">${escapeHtml(entry.name)}</div>
-            <div class="lb-quote">${entry.quote ? `"${escapeHtml(entry.quote)}"` : 'No quote yet'}</div>
-          </div>
+        <span class="lb-rank">0${idx + 1}`.slice(-3) + `</span>
+        <div>
+          <div class="lb-name">${escapeHtml(entry.name)}</div>
+          <div class="lb-quote">${entry.quote ? escapeHtml(entry.quote) : 'No quote recorded'}</div>
         </div>
         <span class="lb-score">${entry.score}</span>
       `;
-      container.appendChild(row);
+      list.appendChild(row);
     });
+    hudBest.textContent = leaderboard[0]?.score || 0;
   }
 
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, s => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[s]));
+  async function syncGlobalJson() {
+    if (!feedUrl) return;
+    lbSyncStatus.textContent = 'SOURCE: SYNCING...';
+    try {
+      const res = await fetch(`${feedUrl}${feedUrl.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const remote = normalizeEntries(Array.isArray(data) ? data : data.entries);
+      if (!remote.length) throw new Error('EMPTY');
+      // Merge by highest score per player name while keeping top 10
+      const mergedMap = new Map();
+      [...remote, ...leaderboard].forEach(item => {
+        const key = item.name.toLowerCase();
+        const prev = mergedMap.get(key);
+        if (!prev || item.score > prev.score) mergedMap.set(key, item);
+      });
+      leaderboard = sortTop10(Array.from(mergedMap.values()));
+      localStorage.setItem(KEYS.leaderboard, JSON.stringify(leaderboard));
+      renderLeaderboard();
+      lbSyncStatus.textContent = `SOURCE: JSON SYNCED (${feedUrl})`;
+    } catch {
+      lbSyncStatus.textContent = 'SOURCE: LOCAL CACHE (OFFLINE/CORS)';
+    }
   }
 
   function applyTheme(color) {
     accentColor = color;
     themeColorInput.value = color;
     document.documentElement.style.setProperty('--accent', color);
-    document.documentElement.style.setProperty('--accent-glow', hexToRgba(color, 0.45));
-    localStorage.setItem(STORAGE_KEYS.color, color);
+    document.documentElement.style.setProperty('--accent-soft', hexToRgba(color, 0.18));
+    localStorage.setItem(KEYS.color, color);
   }
 
   function hexToRgba(hex, alpha) {
-    const c = hex.replace('#', '');
-    const r = parseInt(c.substring(0, 2), 16) || 0;
-    const g = parseInt(c.substring(2, 4), 16) || 245;
-    const b = parseInt(c.substring(4, 6), 16) || 212;
+    const clean = hex.replace('#', '');
+    const r = parseInt(clean.slice(0, 2), 16) || 0;
+    const g = parseInt(clean.slice(2, 4), 16) || 245;
+    const b = parseInt(clean.slice(4, 6), 16) || 212;
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
   }
 
@@ -117,148 +155,147 @@
     return code;
   }
 
-  // Init UI Values
+  // Init UI
   usernameInput.value = playerName;
   hudUser.textContent = playerName;
+  jsonFeedUrlInput.value = feedUrl;
   applyTheme(accentColor);
   btnRebind.textContent = formatKey(jumpKey);
   hintKey.textContent = formatKey(jumpKey);
   chkFx.checked = fxEnabled;
   renderLeaderboard();
+  syncGlobalJson();
 
   // Tabs
-  document.querySelectorAll('.tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+  document.querySelectorAll('.nav-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById(`page-${tab.dataset.page}`).classList.add('active');
     });
   });
 
-  // Difficulty Selection
-  document.querySelectorAll('.mode-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('selected'));
-      btn.classList.add('selected');
-      speedMultiplier = parseFloat(btn.dataset.diff);
+  // Difficulty
+  document.querySelectorAll('.diff-card').forEach(card => {
+    card.addEventListener('click', () => {
+      document.querySelectorAll('.diff-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      speedMultiplier = parseFloat(card.dataset.diff);
     });
   });
 
-  // Username Save
+  // Username
   usernameInput.addEventListener('input', () => {
-    playerName = usernameInput.value.trim() || 'Guest';
+    playerName = usernameInput.value.trim().slice(0, 18) || 'GUEST';
     hudUser.textContent = playerName;
-    localStorage.setItem(STORAGE_KEYS.user, playerName);
+    localStorage.setItem(KEYS.user, playerName);
   });
 
-  // Theme Color
+  // JSON Feed Controls
+  document.getElementById('btnSaveFeed').addEventListener('click', () => {
+    feedUrl = jsonFeedUrlInput.value.trim() || './leaderboard.json';
+    localStorage.setItem(KEYS.feedUrl, feedUrl);
+    syncGlobalJson();
+  });
+
+  document.getElementById('btnSyncJson').addEventListener('click', syncGlobalJson);
+
+  document.getElementById('btnExportJson').addEventListener('click', () => {
+    const payload = JSON.stringify({ updatedAt: new Date().toISOString(), entries: leaderboard }, null, 2);
+    jsonSnapshot.value = payload;
+    jsonSnapshot.classList.toggle('hidden');
+    navigator.clipboard?.writeText(payload).catch(() => {});
+  });
+
+  // Theme & Uploads
   themeColorInput.addEventListener('input', e => applyTheme(e.target.value));
-  document.querySelectorAll('.swatch').forEach(sw => {
-    sw.addEventListener('click', () => applyTheme(sw.dataset.color));
-  });
+  document.querySelectorAll('.swatch').forEach(s => s.addEventListener('click', () => applyTheme(s.dataset.color)));
 
-  // Custom Background Upload
   document.getElementById('bgUpload').addEventListener('change', e => {
     const file = e.target.files[0];
     if (!file) return;
-    if (customBgImg && customBgImg._objectUrl) {
-      URL.revokeObjectURL(customBgImg._objectUrl);
-    }
+    if (customBgImg?._url) URL.revokeObjectURL(customBgImg._url);
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img._objectUrl = url;
+    img._url = url;
     img.onload = () => { customBgImg = img; };
     img.src = url;
   });
 
   document.getElementById('btnClearBg').addEventListener('click', () => {
-    if (customBgImg && customBgImg._objectUrl) {
-      URL.revokeObjectURL(customBgImg._objectUrl);
-    }
+    if (customBgImg?._url) URL.revokeObjectURL(customBgImg._url);
     customBgImg = null;
     document.getElementById('bgUpload').value = '';
   });
 
-  // Custom Music Upload (MP3 < 200MB)
   document.getElementById('musicUpload').addEventListener('change', e => {
     const file = e.target.files[0];
     const status = document.getElementById('musicStatus');
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.mp3') && file.type !== 'audio/mpeg') {
-      status.textContent = 'Please select a valid MP3 file.';
+      status.textContent = 'Invalid format: MP3 required';
       return;
     }
     if (file.size >= MAX_MP3_BYTES) {
-      status.textContent = 'File must be under 200MB!';
+      status.textContent = 'Exceeds 200MB client limit';
       return;
     }
     if (customMusicAudio) {
       customMusicAudio.pause();
       URL.revokeObjectURL(customMusicAudio.src);
     }
-    const url = URL.createObjectURL(file);
-    customMusicAudio = new Audio(url);
+    customMusicAudio = new Audio(URL.createObjectURL(file));
     customMusicAudio.loop = true;
     customMusicAudio.volume = 0.55;
-    status.textContent = `Loaded: ${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)`;
+    status.textContent = `${file.name} (${(file.size / 1048576).toFixed(1)} MB)`;
   });
 
-  // Custom Jump SFX Upload (MP3 < 200MB)
   document.getElementById('sfxUpload').addEventListener('change', e => {
     const file = e.target.files[0];
     const status = document.getElementById('sfxStatus');
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.mp3') && file.type !== 'audio/mpeg') {
-      status.textContent = 'Please select a valid MP3 file.';
+      status.textContent = 'Invalid format: MP3 required';
       return;
     }
     if (file.size >= MAX_MP3_BYTES) {
-      status.textContent = 'File must be under 200MB!';
+      status.textContent = 'Exceeds 200MB client limit';
       return;
     }
     if (customJumpUrl) URL.revokeObjectURL(customJumpUrl);
     customJumpUrl = URL.createObjectURL(file);
-    status.textContent = `Loaded: ${file.name}`;
+    status.textContent = file.name;
   });
 
-  // Keybind Rebind
   btnRebind.addEventListener('click', () => {
     listeningForKey = true;
-    btnRebind.textContent = 'Press any key...';
+    btnRebind.textContent = 'Press key...';
   });
 
-  // FX Toggle
   chkFx.addEventListener('change', () => {
     fxEnabled = chkFx.checked;
-    localStorage.setItem(STORAGE_KEYS.fx, fxEnabled);
+    localStorage.setItem(KEYS.fx, fxEnabled);
   });
 
-  // Reset Leaderboard
   document.getElementById('btnResetLb').addEventListener('click', () => {
-    leaderboard = [...defaultLeaderboard];
-    saveLeaderboard();
+    leaderboard = [...fallbackBoard];
+    saveLocalBoard();
   });
 
-  // Mute Button
-  document.getElementById('btnMute').addEventListener('click', e => {
+  document.getElementById('btnMute').addEventListener('click', () => {
     muted = !muted;
-    e.target.textContent = muted ? '🔇' : '🔊';
     if (customMusicAudio) {
-      if (muted) {
-        customMusicAudio.pause();
-      } else if (state === 'playing') {
-        customMusicAudio.play().catch(() => {});
-      }
+      if (muted) customMusicAudio.pause();
+      else if (state === 'playing') customMusicAudio.play().catch(() => {});
     }
   });
 
-  // Audio Helpers
-  function ensureAudioCtx() {
+  function ensureAudio() {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   }
 
-  function playJumpSound() {
+  function playJumpSfx() {
     if (muted) return;
     if (customJumpUrl) {
       const a = new Audio(customJumpUrl);
@@ -266,37 +303,35 @@
       a.play().catch(() => {});
       return;
     }
-    ensureAudioCtx();
+    ensureAudio();
     const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
+    const g = audioCtx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(240, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(520, audioCtx.currentTime + 0.1);
-    gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    osc.frequency.setValueAtTime(260, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(560, audioCtx.currentTime + 0.09);
+    g.gain.setValueAtTime(0.14, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.11);
+    osc.connect(g).connect(audioCtx.destination);
     osc.start();
-    osc.stop(audioCtx.currentTime + 0.12);
+    osc.stop(audioCtx.currentTime + 0.11);
   }
 
-  function playCrashSound() {
+  function playCrashSfx() {
     if (muted) return;
-    ensureAudioCtx();
+    ensureAudio();
     const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
+    const g = audioCtx.createGain();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(160, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(35, audioCtx.currentTime + 0.25);
-    gain.gain.setValueAtTime(0.22, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.28);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(36, audioCtx.currentTime + 0.24);
+    g.gain.setValueAtTime(0.2, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.26);
+    osc.connect(g).connect(audioCtx.destination);
     osc.start();
-    osc.stop(audioCtx.currentTime + 0.28);
+    osc.stop(audioCtx.currentTime + 0.26);
   }
 
-  // Game Engine
+  // Canvas & Physics-Verified Procedural Generator
   let width = 0, height = 0, groundY = 0;
   function resize() {
     width = canvas.width = window.innerWidth;
@@ -306,27 +341,65 @@
   window.addEventListener('resize', resize);
   resize();
 
-  let state = 'menu'; // menu | playing | paused | gameover
+  let state = 'menu';
   let score = 0;
   let distance = 0;
-  let baseSpeed = 460;
-  let shakeTime = 0;
-  let bgOffset = 0;
-  let nextSpawnX = 0;
+  let baseSpeed = 470;
+  let shake = 0;
+  let gridOffset = 0;
+  let spawnCursor = 0;
   let obstacles = [];
   let particles = [];
   let trail = [];
 
   const player = {
-    x: 140,
+    x: 150,
     y: 0,
-    size: 40,
+    size: 38,
     vy: 0,
     rot: 0,
     onGround: false,
-    gravity: 2450,
-    jumpForce: -830,
+    gravity: 2500,
+    jumpForce: -840,
   };
+
+  function getReachableDistance(speed) {
+    // Airtime t = 2 * |vy0| / g, multiplied by a conservative 0.78 safety factor
+    const flightTime = (2 * Math.abs(player.jumpForce)) / player.gravity;
+    return speed * flightTime * 0.78;
+  }
+
+  function spawnVerifiedChunk() {
+    const speed = (baseSpeed + Math.min(240, distance * 0.012)) * speedMultiplier;
+    const maxSpan = getReachableDistance(speed);
+    const x = spawnCursor;
+    const roll = Math.random();
+
+    if (roll < 0.32) {
+      obstacles.push({ type: 'spike', x, y: groundY - 36, w: 34, h: 36 });
+      spawnCursor = x + Math.max(240, Math.min(maxSpan, speed * 0.62));
+    } else if (roll < 0.56) {
+      // Double spike only if speed allows clean clearance
+      const count = maxSpan > 110 ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        obstacles.push({ type: 'spike', x: x + i * 32, y: groundY - 36, w: 32, h: 36 });
+      }
+      spawnCursor = x + count * 32 + Math.max(250, speed * 0.68);
+    } else if (roll < 0.80) {
+      const stepW = 84;
+      const stepH = 44;
+      obstacles.push({ type: 'block', x, y: groundY - stepH, w: stepW, h: stepH });
+      obstacles.push({ type: 'orb', x: x + stepW / 2, y: groundY - stepH - 46, r: 10, collected: false });
+      spawnCursor = x + stepW + Math.max(220, speed * 0.55);
+    } else {
+      // Pad -> elevated deck -> safe landing margin
+      obstacles.push({ type: 'pad', x, y: groundY - 12, w: 46, h: 12 });
+      const deckX = x + Math.max(120, speed * 0.28);
+      obstacles.push({ type: 'block', x: deckX, y: groundY - 108, w: 128, h: 26 });
+      obstacles.push({ type: 'orb', x: deckX + 64, y: groundY - 150, r: 10, collected: false });
+      spawnCursor = deckX + 128 + Math.max(230, speed * 0.58);
+    }
+  }
 
   function resetGame() {
     score = 0;
@@ -334,15 +407,14 @@
     obstacles = [];
     particles = [];
     trail = [];
-    shakeTime = 0;
+    shake = 0;
     player.x = Math.min(180, width * 0.22);
     player.y = groundY - player.size;
     player.vy = 0;
     player.rot = 0;
     player.onGround = true;
-    nextSpawnX = width + 220;
+    spawnCursor = width + 260;
     hudScore.textContent = '0';
-    hudBest.textContent = leaderboard[0]?.score || 0;
   }
 
   function startGame() {
@@ -383,88 +455,61 @@
   }
 
   function jump() {
-    if (state !== 'playing') return;
-    if (player.onGround) {
-      player.vy = player.jumpForce;
-      player.onGround = false;
-      playJumpSound();
-      if (fxEnabled) spawnBurst(player.x + player.size / 2, player.y + player.size, 8);
-    }
+    if (state !== 'playing' || !player.onGround) return;
+    player.vy = player.jumpForce;
+    player.onGround = false;
+    playJumpSfx();
+    if (fxEnabled) spawnBurst(player.x + player.size / 2, player.y + player.size, 8);
   }
 
   function spawnBurst(x, y, count) {
     for (let i = 0; i < count; i++) {
       particles.push({
         x, y,
-        vx: (Math.random() - 0.5) * 340,
-        vy: -Math.random() * 320,
-        size: 3 + Math.random() * 5,
-        life: 0.35 + Math.random() * 0.25,
-        maxLife: 0.6,
+        vx: (Math.random() - 0.5) * 320,
+        vy: -Math.random() * 300,
+        size: 3 + Math.random() * 4,
+        life: 0.35 + Math.random() * 0.2,
+        maxLife: 0.55,
       });
-    }
-  }
-
-  function spawnPattern() {
-    const r = Math.random();
-    const x = nextSpawnX;
-
-    if (r < 0.30) {
-      obstacles.push({ type: 'spike', x, y: groundY - 38, w: 36, h: 38 });
-      nextSpawnX += 260 + Math.random() * 140;
-    } else if (r < 0.55) {
-      obstacles.push({ type: 'spike', x, y: groundY - 38, w: 34, h: 38 });
-      obstacles.push({ type: 'spike', x: x + 34, y: groundY - 38, w: 34, h: 38 });
-      nextSpawnX += 330 + Math.random() * 160;
-    } else if (r < 0.78) {
-      obstacles.push({ type: 'pad', x, y: groundY - 12, w: 46, h: 12 });
-      obstacles.push({ type: 'block', x: x + 150, y: groundY - 110, w: 120, h: 28 });
-      obstacles.push({ type: 'orb', x: x + 210, y: groundY - 155, r: 12, collected: false });
-      nextSpawnX += 390 + Math.random() * 140;
-    } else {
-      obstacles.push({ type: 'block', x, y: groundY - 46, w: 72, h: 46 });
-      obstacles.push({ type: 'orb', x: x + 36, y: groundY - 96, r: 12, collected: false });
-      nextSpawnX += 300 + Math.random() * 140;
     }
   }
 
   function crash() {
     state = 'gameover';
-    playCrashSound();
+    playCrashSfx();
     if (customMusicAudio) customMusicAudio.pause();
     if (fxEnabled) {
-      shakeTime = 0.28;
-      spawnBurst(player.x + player.size / 2, player.y + player.size / 2, 26);
+      shake = 0.25;
+      spawnBurst(player.x + player.size / 2, player.y + player.size / 2, 24);
     }
 
     const finalScore = Math.floor(score);
     finalScoreEl.textContent = finalScore;
     quoteBox.classList.add('hidden');
-    lastTop10EntryIndex = -1;
+    lastTop10Index = -1;
 
-    const qualifies = leaderboard.length < 10 || finalScore > leaderboard[leaderboard.length - 1].score;
-    if (finalScore > 0 && qualifies) {
+    const qualifies = finalScore > 0 && (leaderboard.length < 10 || finalScore > leaderboard[leaderboard.length - 1].score);
+    if (qualifies) {
       const entry = { name: playerName, score: finalScore, quote: '' };
       leaderboard.push(entry);
-      saveLeaderboard();
-      lastTop10EntryIndex = leaderboard.indexOf(entry);
+      saveLocalBoard();
+      lastTop10Index = leaderboard.indexOf(entry);
       quoteInput.value = '';
       quoteBox.classList.remove('hidden');
     }
 
-    hudBest.textContent = leaderboard[0]?.score || finalScore;
     gameOverOverlay.classList.remove('hidden');
   }
 
   document.getElementById('btnSaveQuote').addEventListener('click', () => {
-    if (lastTop10EntryIndex >= 0 && leaderboard[lastTop10EntryIndex]) {
-      leaderboard[lastTop10EntryIndex].quote = quoteInput.value.trim();
-      saveLeaderboard();
+    if (lastTop10Index >= 0 && leaderboard[lastTop10Index]) {
+      leaderboard[lastTop10Index].quote = quoteInput.value.trim().slice(0, 80);
+      saveLocalBoard();
       quoteBox.classList.add('hidden');
     }
   });
 
-  // Buttons
   document.getElementById('btnStart').addEventListener('click', startGame);
   document.getElementById('btnPause').addEventListener('click', pauseGame);
   document.getElementById('btnResume').addEventListener('click', resumeGame);
@@ -472,12 +517,11 @@
   document.getElementById('btnMenuFromPause').addEventListener('click', returnToMenu);
   document.getElementById('btnMenuFromOver').addEventListener('click', returnToMenu);
 
-  // Controls (PC + Mobile/Tablet)
   window.addEventListener('keydown', e => {
     if (listeningForKey) {
       e.preventDefault();
       jumpKey = e.code;
-      localStorage.setItem(STORAGE_KEYS.keybind, jumpKey);
+      localStorage.setItem(KEYS.keybind, jumpKey);
       btnRebind.textContent = formatKey(jumpKey);
       hintKey.textContent = formatKey(jumpKey);
       listeningForKey = false;
@@ -485,7 +529,7 @@
     }
     if (e.code === jumpKey) {
       e.preventDefault();
-      if (state === 'playing') jump();
+      jump();
     } else if (e.code === 'Escape') {
       if (state === 'playing') pauseGame();
       else if (state === 'paused') resumeGame();
@@ -494,21 +538,19 @@
 
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault();
-    if (state === 'playing') jump();
+    jump();
   });
 
-  // Update Loop
   function update(dt) {
     if (state !== 'playing') return;
 
-    const currentSpeed = (baseSpeed + Math.min(260, distance * 0.015)) * speedMultiplier;
-    const dx = currentSpeed * dt;
+    const speed = (baseSpeed + Math.min(240, distance * 0.012)) * speedMultiplier;
+    const dx = speed * dt;
     distance += dx;
-    score += dt * 25 * speedMultiplier;
-    bgOffset = (bgOffset + dx * 0.3) % 80;
+    score += dt * 26 * speedMultiplier;
+    gridOffset = (gridOffset + dx * 0.35) % 72;
     hudScore.textContent = Math.floor(score);
 
-    // Player Physics
     player.vy += player.gravity * dt;
     player.y += player.vy * dt;
 
@@ -519,19 +561,14 @@
       player.rot = Math.round(player.rot / (Math.PI / 2)) * (Math.PI / 2);
     } else {
       player.onGround = false;
-      player.rot += dt * 8.5;
+      player.rot += dt * 8.4;
     }
 
-    // Trail
-    if (fxEnabled) {
-      trail.push({ x: player.x, y: player.y + player.size / 2, life: 0.22 });
-    }
+    if (fxEnabled) trail.push({ x: player.x, y: player.y + player.size / 2, life: 0.2 });
 
-    // Spawn Obstacles
-    while (nextSpawnX < width + 450) spawnPattern();
-    nextSpawnX -= dx;
+    while (spawnCursor < width + 420) spawnVerifiedChunk();
+    spawnCursor -= dx;
 
-    // Move & Collide Obstacles
     for (let i = obstacles.length - 1; i >= 0; i--) {
       const ob = obstacles[i];
       ob.x -= dx;
@@ -556,7 +593,7 @@
         ) {
           player.vy = player.jumpForce * 1.28;
           player.onGround = false;
-          playJumpSound();
+          playJumpSfx();
           if (fxEnabled) spawnBurst(ob.x + ob.w / 2, ob.y, 12);
         }
       } else if (ob.type === 'block') {
@@ -566,7 +603,7 @@
           player.y + player.size > ob.y &&
           player.y < ob.y + ob.h
         ) {
-          if (player.vy >= 0 && player.y + player.size - player.vy * dt <= ob.y + 14) {
+          if (player.vy >= 0 && player.y + player.size - player.vy * dt <= ob.y + 15) {
             player.y = ob.y - player.size;
             player.vy = 0;
             player.onGround = true;
@@ -576,144 +613,106 @@
           }
         }
       } else if (ob.type === 'orb' && !ob.collected) {
-        const cx = player.x + player.size / 2;
-        const cy = player.y + player.size / 2;
-        const dist = Math.hypot(cx - ob.x, cy - ob.y);
-        if (dist < player.size * 0.6 + ob.r) {
+        const d = Math.hypot(player.x + player.size / 2 - ob.x, player.y + player.size / 2 - ob.y);
+        if (d < player.size * 0.62 + ob.r) {
           ob.collected = true;
           score += 50;
           if (fxEnabled) spawnBurst(ob.x, ob.y, 10);
         }
       }
 
-      if (ob.x < -160) obstacles.splice(i, 1);
+      if (ob.x < -180) obstacles.splice(i, 1);
     }
 
-    // Update Particles & Trail
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 900 * dt;
+      p.vy += 920 * dt;
       p.life -= dt;
       if (p.life <= 0) particles.splice(i, 1);
     }
+
     for (let i = trail.length - 1; i >= 0; i--) {
       trail[i].x -= dx;
       trail[i].life -= dt;
       if (trail[i].life <= 0) trail.splice(i, 1);
     }
-    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+    if (shake > 0) shake = Math.max(0, shake - dt);
   }
 
-  // Render Loop
   function draw() {
     ctx.save();
-    if (shakeTime > 0 && fxEnabled) {
-      ctx.translate((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14);
+    if (shake > 0 && fxEnabled) {
+      ctx.translate((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12);
     }
 
-    // Background
     if (customBgImg) {
       ctx.drawImage(customBgImg, 0, 0, width, height);
-      ctx.fillStyle = 'rgba(8, 12, 22, 0.45)';
+      ctx.fillStyle = 'rgba(7, 10, 16, 0.55)';
       ctx.fillRect(0, 0, width, height);
     } else {
-      const grad = ctx.createLinearGradient(0, 0, 0, height);
-      grad.addColorStop(0, '#090d18');
-      grad.addColorStop(1, '#121a2e');
-      ctx.fillStyle = grad;
+      ctx.fillStyle = '#070a10';
       ctx.fillRect(0, 0, width, height);
-
-      ctx.strokeStyle = hexToRgba(accentColor, 0.11);
+      ctx.strokeStyle = hexToRgba(accentColor, 0.09);
       ctx.lineWidth = 1;
-      for (let x = -bgOffset; x < width; x += 80) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, groundY);
-        ctx.stroke();
+      for (let x = -gridOffset; x < width; x += 72) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, groundY); ctx.stroke();
       }
-      for (let y = 0; y < groundY; y += 80) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
-        ctx.stroke();
+      for (let y = 0; y < groundY; y += 72) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
       }
     }
 
-    // Ground
-    ctx.fillStyle = '#070a12';
+    ctx.fillStyle = '#05080e';
     ctx.fillRect(0, groundY, width, height - groundY);
     ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 3;
-    ctx.shadowColor = accentColor;
-    ctx.shadowBlur = 14;
-    ctx.beginPath();
-    ctx.moveTo(0, groundY);
-    ctx.lineTo(width, groundY);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(width, groundY); ctx.stroke();
 
-    // Trail
     trail.forEach(t => {
-      const a = Math.max(0, t.life / 0.22);
-      ctx.fillStyle = hexToRgba(accentColor, a * 0.4);
-      ctx.fillRect(t.x, t.y - 6, 14, 12);
+      ctx.fillStyle = hexToRgba(accentColor, Math.max(0, t.life / 0.2) * 0.35);
+      ctx.fillRect(t.x, t.y - 5, 12, 10);
     });
 
-    // Obstacles
     obstacles.forEach(ob => {
       if (ob.type === 'spike') {
-        ctx.fillStyle = '#ff2e63';
-        ctx.shadowColor = '#ff2e63';
-        ctx.shadowBlur = 10;
+        ctx.fillStyle = '#ff4766';
         ctx.beginPath();
         ctx.moveTo(ob.x, ob.y + ob.h);
         ctx.lineTo(ob.x + ob.w / 2, ob.y);
         ctx.lineTo(ob.x + ob.w, ob.y + ob.h);
         ctx.closePath();
         ctx.fill();
-        ctx.shadowBlur = 0;
       } else if (ob.type === 'pad') {
-        ctx.fillStyle = '#ffd166';
-        ctx.shadowColor = '#ffd166';
-        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#fbbf24';
         ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
-        ctx.shadowBlur = 0;
       } else if (ob.type === 'block') {
-        ctx.fillStyle = '#18223a';
+        ctx.fillStyle = '#111827';
         ctx.strokeStyle = accentColor;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.8;
         ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
         ctx.strokeRect(ob.x, ob.y, ob.w, ob.h);
       } else if (ob.type === 'orb' && !ob.collected) {
-        ctx.fillStyle = '#ffd166';
-        ctx.shadowColor = '#ffd166';
-        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#fbbf24';
         ctx.beginPath();
         ctx.arc(ob.x, ob.y, ob.r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.shadowBlur = 0;
       }
     });
 
-    // Player Cube
     ctx.save();
     ctx.translate(player.x + player.size / 2, player.y + player.size / 2);
     ctx.rotate(player.rot);
     ctx.fillStyle = accentColor;
-    ctx.shadowColor = accentColor;
-    ctx.shadowBlur = 16;
     ctx.fillRect(-player.size / 2, -player.size / 2, player.size, player.size);
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#071014';
+    ctx.fillStyle = '#070a10';
     ctx.fillRect(-player.size / 4, -player.size / 4, player.size / 2, player.size / 2);
     ctx.restore();
 
-    // Particles
     particles.forEach(p => {
-      const a = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = hexToRgba(accentColor, a);
+      ctx.fillStyle = hexToRgba(accentColor, Math.max(0, p.life / p.maxLife));
       ctx.fillRect(p.x, p.y, p.size, p.size);
     });
 
