@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080b12">
+  <title>YARA DASH — Rhythm Runner</title>
+  <meta name="description" content="YARA DASH — a procedural rhythm platformer.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./game.js" defer></script>
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <header class="topbar">
+      <a class="brand" href="#play" aria-label="YARA DASH home">
+        <span class="brand-mark">Y</span><span>YARA<span class="brand-light"> DASH</span></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-tab active" data-page="play">Play</button>
+        <button class="nav-tab" data-page="leaderboard">Leaderboard</button>
+        <button class="nav-tab" data-page="customize">Customize</button>
+        <button class="nav-tab" data-page="career">Career</button>
+        <button class="nav-tab" data-page="settings">Settings</button>
+        <button class="nav-tab" data-page="about">About</button>
+      </nav>
+      <a class="corner-link" href="https://glaxiblade.is-a.dev/" target="_blank" rel="noopener noreferrer" aria-label="Glaxiblade website">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>
+      </a>
+    </header>
+
+    <main class="main-content">
+      <section class="page active" id="page-play" aria-label="Play">
+        <div class="play-layout">
+          <div class="game-column">
+            <div class="section-heading game-heading">
+              <div><p class="eyebrow">PROCEDURAL RHYTHM PLATFORMER</p><h1>Find your <span>flow.</span></h1></div>
+              <div class="run-status"><i id="statusDot"></i><span id="statusText">READY TO RUN</span></div>
+            </div>
+            <div class="game-frame" id="gameFrame">
+              <canvas id="gameCanvas" aria-label="YARA DASH game area"></canvas>
+              <div class="game-vignette"></div>
+              <div class="hud">
+                <div class="hud-player"><span class="hud-avatar" id="hudAvatar">Y</span><div><b id="hudName">PLAYER</b><small id="hudMode">CUBE MODE</small></div></div>
+                <div class="hud-score"><small>DISTANCE</small><strong id="scoreReadout">000000</strong></div>
+                <div class="hud-best"><small>BEST</small><strong id="bestReadout">000000</strong></div>
+              </div>
+              <div class="center-overlay" id="startOverlay">
+                <div class="start-symbol"><svg viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></svg></div>
+                <p class="eyebrow">THE TRACK IS YOURS</p><h2>Ready when<br>you are.</h2>
+                <p class="overlay-copy">Press <kbd id="startKeyHint">SPACE</kbd> or tap anywhere to begin</p>
+                <button class="primary-button" id="startButton">Start run <span>→</span></button>
+              </div>
+              <div class="game-toast" id="gameToast" aria-live="polite"></div>
+              <div class="game-controls-hint"><span><kbd id="controlKeyHint">SPACE</kbd> JUMP</span><span><kbd>ESC</kbd> PAUSE</span></div>
+              <button class="icon-button pause-button" id="pauseButton" aria-label="Pause game" title="Pause"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+            </div>
+            <div class="game-bottomline"><span><i class="live-dot"></i> ENDLESS RUN / SEED GENERATED LIVE</span><span id="tierReadout">STANDARD · 1.0×</span></div>
+          </div>
+          <aside class="side-panel">
+            <div class="panel-card run-card"><p class="eyebrow">CURRENT SESSION</p><div class="session-score"><strong id="sideScore">0</strong><span>METERS</span></div><div class="mini-stats"><div><small>BEST RUN</small><b id="sideBest">0</b></div><div><small>RUNS</small><b id="runsCount">0</b></div></div><button class="secondary-button full" id="quickRestart">Restart run <span>↻</span></button></div>
+            <div class="panel-card"><div class="panel-title"><h3>Run tiers</h3><span class="live-pill">LIVE</span></div><div class="tier-row"><span class="tier-index">01</span><div><b>Standard</b><small>Measured pace</small></div><strong>1.0×</strong></div><div class="tier-row"><span class="tier-index">02</span><div><b>Overdrive</b><small>Sharper timing</small></div><strong>1.35×</strong></div><div class="tier-row"><span class="tier-index">03</span><div><b>Apex</b><small>Maximum flow</small></div><strong>1.7×</strong></div></div>
+            <div class="panel-card tip-card"><p class="eyebrow">FIELD NOTE 001</p><p>Read the rhythm. A clean jump is better than a rushed one.</p><div class="tip-line"></div><small>YOUR NEXT RECORD STARTS NOW.</small></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="page" id="page-leaderboard" aria-label="Leaderboard">
+        <div class="page-intro"><p class="eyebrow">GLOBAL RANKINGS / LOCAL FALLBACK</p><h1>The <span>frontline.</span></h1><p>Top ten runs. Every distance tells a story.</p></div>
+        <div class="leader-layout"><div class="panel-card leaderboard-card"><div class="panel-title"><h2>Top 10 players</h2><span id="leaderSource" class="muted-label">LOCAL CACHE</span></div><div class="leader-head"><span>RANK</span><span>PLAYER / QUOTE</span><span class="right">SCORE</span></div><div id="leaderRows" class="leader-rows"></div><div class="leader-actions"><button class="secondary-button" id="refreshLeaderboard">Refresh feed ↻</button><button class="secondary-button" id="exportLeaderboard">Export JSON</button><button class="secondary-button" id="copyLeaderboard">Copy JSON</button><button class="secondary-button" id="downloadLeaderboard">Download leaderboard.json</button></div></div>
+          <aside class="panel-card feed-card"><p class="eyebrow">DATA SOURCE</p><h3>Worldwide, when connected.</h3><p>Static GitHub Pages can publish a shared read-only JSON snapshot. Enable a serverless write adapter for live submissions.</p><label for="feedUrl">JSON feed URL</label><input id="feedUrl" class="text-input" type="url" spellcheck="false"><button class="secondary-button full" id="saveFeedUrl">Save feed URL</button><div class="feed-state" id="feedState">Using bundled leaderboard.json</div><div class="quote-block">“The best run is the one you come back to beat.”<small>YARA DASH / FIELD NOTES</small></div></aside></div>
+      </section>
+
+      <section class="page" id="page-customize" aria-label="Customize">
+        <div class="page-intro"><p class="eyebrow">MAKE THE RUN YOURS</p><h1>Your <span>signature.</span></h1><p>Identity, color, and sound — tuned to your style.</p></div>
+        <div class="pixel-studio panel-card">
+          <div class="pixel-studio-head"><div><p class="eyebrow">RUNNER LAB / PIXEL EDITOR</p><h3>Paint your runner.</h3><p class="muted-copy">Design a 16 × 16 pixel skin. Your artwork appears on the runner in-game and is saved on this device.</p></div><div class="pixel-preview-wrap"><canvas id="skinPreview" width="96" height="96" aria-label="Runner skin preview"></canvas><small>LIVE PREVIEW</small></div></div>
+          <div class="pixel-workspace"><div class="pixel-tools">
+            <label class="pixel-color-label">Paint color<input id="skinColor" type="color" value="#f4f7fb"></label>
+            <button class="secondary-button pixel-tool active" id="skinPen" type="button">Pencil</button>
+            <button class="secondary-button pixel-tool" id="skinErase" type="button">Eraser</button>
+            <button class="secondary-button pixel-tool" id="skinUndo" type="button">Undo</button>
+            <button class="secondary-button pixel-tool" id="skinClear" type="button">Clear</button>
+            <button class="primary-button" id="skinSave" type="button">Save runner</button>
+            <span class="pixel-status" id="skinStatus" role="status">Unsaved edits</span>
+          </div><div class="pixel-grid-wrap"><canvas id="skinCanvas" width="512" height="512" aria-label="16 by 16 pixel art drawing canvas"></canvas></div></div>
+          <div class="pixel-palette"><span>Quick palette</span><button data-skin="#f4f7fb" style="--swatch:#f4f7fb" aria-label="White"></button><button data-skin="#101722" style="--swatch:#101722" aria-label="Black"></button><button data-skin="#70f0cf" style="--swatch:#70f0cf" aria-label="Mint"></button><button data-skin="#ed78ba" style="--swatch:#ed78ba" aria-label="Pink"></button><button data-skin="#8a8cff" style="--swatch:#8a8cff" aria-label="Violet"></button><button data-skin="#ff8e70" style="--swatch:#ff8e70" aria-label="Coral"></button><button data-skin="#e5c879" style="--swatch:#e5c879" aria-label="Gold"></button><button data-skin="#273c52" style="--swatch:#273c52" aria-label="Navy"></button></div>
+        </div>
+        <div class="settings-grid">
+          <div class="panel-card"><p class="eyebrow">PLAYER IDENTITY</p><h3>Callsign</h3><label for="usernameInput">Display name</label><input id="usernameInput" class="text-input" maxlength="18" placeholder="ENTER CALLSIGN"><small class="field-note">Saved on this device.</small><div class="preview-name"><span class="hud-avatar" id="previewAvatar">Y</span><b id="previewName">PLAYER</b><span>PREVIEW</span></div></div>
+          <div class="panel-card"><p class="eyebrow">COLOR SYSTEM</p><h3>Accent color</h3><div class="color-line"><input id="themePicker" type="color" value="#70f0cf" aria-label="Choose accent color"><span id="colorValue">#70F0CF</span></div><div class="swatches"><button class="swatch" data-color="#70f0cf" style="--swatch:#70f0cf" aria-label="Mint"></button><button class="swatch" data-color="#8a8cff" style="--swatch:#8a8cff" aria-label="Periwinkle"></button><button class="swatch" data-color="#ff8e70" style="--swatch:#ff8e70" aria-label="Coral"></button><button class="swatch" data-color="#e5c879" style="--swatch:#e5c879" aria-label="Gold"></button><button class="swatch" data-color="#70b9ff" style="--swatch:#70b9ff" aria-label="Blue"></button><button class="swatch" data-color="#ed78ba" style="--swatch:#ed78ba" aria-label="Pink"></button></div><small class="field-note">Updates the HUD, particles, and game world instantly.</small></div>
+          <div class="panel-card media-card"><p class="eyebrow">VISUAL ENVIRONMENT</p><h3>Custom background</h3><label class="upload-box" for="backgroundUpload"><svg viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><span id="backgroundFileName">Choose an image</span><small>PNG, JPG, WEBP · local only</small></label><input id="backgroundUpload" type="file" accept="image/png,image/jpeg,image/webp" hidden><button class="text-button" id="resetBackground">Reset background</button></div>
+          <div class="panel-card media-card"><p class="eyebrow">AUDIO PROFILE</p><h3>Custom music</h3><label class="upload-box" for="musicUpload"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 10l12-2M5 18a3 2 0 1 0 0 6 3 2 0 0 0 0-6zm12-2a3 2 0 1 0 0 6 3 2 0 0 0 0-6z"/></svg><span id="musicFileName">Choose MP3</span><small>MP3 · maximum 200 MB</small></label><input id="musicUpload" type="file" accept="audio/mpeg,.mp3" hidden><button class="text-button" id="resetMusic">Reset music</button></div>
+          <div class="panel-card media-card"><p class="eyebrow">GAME FEEDBACK</p><h3>Jump sound</h3><label class="upload-box compact" for="jumpUpload"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4H4zm13-2a6 6 0 0 1 0 8m2-11a10 10 0 0 1 0 14"/></svg><span id="jumpFileName">Choose MP3</span><small>MP3 · maximum 200 MB</small></label><input id="jumpUpload" type="file" accept="audio/mpeg,.mp3" hidden><button class="text-button" id="resetJump">Reset jump SFX</button></div>
+          <div class="panel-card media-card"><p class="eyebrow">GAME FEEDBACK</p><h3>Crash sound</h3><label class="upload-box compact" for="crashUpload"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8m0-12.8L5.6 18.4"/></svg><span id="crashFileName">Choose MP3</span><small>MP3 · maximum 200 MB</small></label><input id="crashUpload" type="file" accept="audio/mpeg,.mp3" hidden><button class="text-button" id="resetCrash">Reset crash SFX</button></div>
+        </div><p class="notice" id="customizeNotice" role="status">Media files are held as temporary browser object URLs and are not written into localStorage.</p>
+      </section>
+
+      <section class="page" id="page-settings" aria-label="Settings">
+        <div class="page-intro"><p class="eyebrow">CONTROL ROOM</p><h1>Fine <span>tuning.</span></h1><p>Make every input feel deliberate.</p></div>
+        <div class="settings-grid settings-grid-narrow">
+          <div class="panel-card"><p class="eyebrow">INPUT</p><h3>Jump keybind</h3><div class="bind-row"><div><b>Jump / Start</b><small>Press a key to assign</small></div><button id="rebindButton" class="keybind-button">SPACE</button></div><p class="field-note" id="bindStatus">Default key: Space. Any non-reserved key can be assigned.</p><div class="bind-row"><div><b>Pause</b><small>Fixed system shortcut</small></div><kbd>ESC</kbd></div></div>
+          <div class="panel-card"><p class="eyebrow">PRESENTATION</p><h3>Effects</h3><label class="toggle-row"><span><b>Screen shake</b><small>Impact feedback on collisions</small></span><input type="checkbox" id="shakeToggle" checked><i></i></label><label class="toggle-row"><span><b>Audio-reactive grid</b><small>Subtle pulse from active music</small></span><input type="checkbox" id="audioPulseToggle" checked><i></i></label><label class="toggle-row"><span><b>Particles</b><small>Jump and landing bursts</small></span><input type="checkbox" id="particlesToggle" checked><i></i></label></div>
+          <div class="panel-card"><p class="eyebrow">AUDIO</p><h3>Music & sound</h3><label class="toggle-row"><span><b>Music</b><small>Built-in pulse or uploaded track</small></span><input type="checkbox" id="musicToggle" checked><i></i></label><label class="toggle-row"><span><b>Sound effects</b><small>Jump and crash feedback</small></span><input type="checkbox" id="sfxToggle" checked><i></i></label><button class="secondary-button full" id="testAudio">Test audio engine</button></div>
+        </div>
+      </section>
+
+
+
+      <section class="page" id="page-career" aria-label="Career">
+        <div class="page-intro"><p class="eyebrow">YARA DASH / PLAYER JOURNEY</p><h1>Your <span>legacy.</span></h1><p>Build distance, unlock new worlds, and shape a runner that belongs to you.</p></div>
+        <div class="career-overview">
+          <div class="panel-card career-level-card"><div class="career-level-top"><div><p class="eyebrow">CAREER RANK</p><h2 id="careerRank">ROOKIE</h2><p class="muted-copy" id="careerRankHint">Every run moves you forward.</p></div><div class="career-level-number" id="careerLevel">01</div></div><div class="career-progress"><span id="careerProgressBar"></span></div><div class="career-progress-label"><span id="careerProgressText">0 / 500 DISTANCE</span><span id="careerNextRank">NEXT: RUNNER</span></div></div>
+          <div class="panel-card career-stat"><p class="eyebrow">TOTAL DISTANCE</p><strong id="careerMeters">0</strong><small>METERS TRAVELLED</small></div>
+          <div class="panel-card career-stat"><p class="eyebrow">RUNS COMPLETED</p><strong id="careerRuns">0</strong><small>ATTEMPTS MADE</small></div>
+        </div>
+        <div class="career-section-head"><div><p class="eyebrow">EXPLORE THE SIGNAL</p><h2>Worlds</h2></div><span class="muted-label">SELECT YOUR TRACK</span></div>
+        <div class="world-grid" id="worldGrid">
+          <button class="world-card selected" data-world="origin"><span class="world-art world-origin"><i></i></span><span class="world-card-copy"><b>01 / ORIGIN</b><small>The first signal. Balanced and clear.</small><em>AVAILABLE</em></span></button>
+          <button class="world-card locked" data-world="neon"><span class="world-art world-neon"><i></i></span><span class="world-card-copy"><b>02 / NEON DISTRICT</b><small>A city that never loses its pulse.</small><em>UNLOCK AT 500M</em></span></button>
+          <button class="world-card locked" data-world="eclipse"><span class="world-art world-eclipse"><i></i></span><span class="world-card-copy"><b>03 / ECLIPSE</b><small>Where the signal fades into darkness.</small><em>UNLOCK AT 1800M</em></span></button>
+        </div>
+        <div class="career-section-head"><div><p class="eyebrow">YOUR RUNNER / COSMETICS</p><h2>Runner collection</h2></div><span class="muted-label">COSMETIC ONLY</span></div>
+        <div class="runner-collection" id="runnerCollection">
+          <button class="runner-skin-card selected" data-skin-style="classic"><span class="runner-mini classic-mini"></span><b>CLASSIC</b><small>Original signal</small><em>OWNED</em></button>
+          <button class="runner-skin-card locked" data-skin-style="pulse"><span class="runner-mini pulse-mini"></span><b>PULSE</b><small>Earn 300 total meters</small><em>LOCKED</em></button>
+          <button class="runner-skin-card locked" data-skin-style="prism"><span class="runner-mini prism-mini"></span><b>PRISM</b><small>Earn 1,000 total meters</small><em>LOCKED</em></button>
+          <button class="runner-skin-card locked" data-skin-style="void"><span class="runner-mini void-mini"></span><b>VOID</b><small>Earn 2,500 total meters</small><em>LOCKED</em></button>
+        </div>
+        <p class="notice career-note">Career progress and unlocks are saved locally on this device. Cosmetic unlocks never change gameplay physics.</p>
+      </section>
+
+      <section class="page" id="page-about" aria-label="About">
+        <div class="page-intro"><p class="eyebrow">BUILT FOR THE NEXT ATTEMPT</p><h1>About <span>YARA.</span></h1><p>A small world with a very large skill ceiling.</p></div>
+        <div class="about-layout"><div class="panel-card about-main"><div class="about-logo">Y<span>D</span></div><h2>Timing is everything.</h2><p>YARA DASH is a client-side procedural rhythm platformer. Every obstacle is generated against the movement model, with a safe landing window and a little room for human timing.</p><div class="about-stats"><div><b>∞</b><small>PROCEDURAL DISTANCE</small></div><div><b>03</b><small>SPEED TIERS</small></div><div><b>02</b><small>PLAY MODES</small></div></div></div><div class="panel-card"><p class="eyebrow">PROJECT DETAILS</p><h3>Static by design.</h3><p class="muted-copy">No account, build step, or backend is required to play. Scores and preferences are stored locally. A public JSON feed can distribute snapshots; live worldwide writes require an endpoint.</p><p class="muted-copy">Created for GitHub Pages deployment. Use the README for setup and serverless integration notes.</p><a class="external-link" href="https://glaxiblade.is-a.dev/" target="_blank" rel="noopener noreferrer">Visit creator website ↗</a></div></div>
+      </section>
+    </main>
+    <footer class="footer"><span>YARA DASH <i>—</i> RHYTHM ENGINE 01</span><span>BUILT TO BEAT YOUR BEST.</span></footer>
+  </div>
+
+  <div class="modal-backdrop" id="pauseModal" hidden><div class="modal-card"><p class="eyebrow">RUN INTERRUPTED</p><h2>Take a breath.</h2><p>Your run is paused. The next beat is waiting.</p><div class="modal-actions"><button class="primary-button" id="resumeButton">Resume run</button><button class="secondary-button" id="pauseRestart">Restart</button><button class="text-button" id="pauseExit">Exit to menu</button></div></div></div>
+  <div class="modal-backdrop" id="gameOverModal" hidden><div class="modal-card"><p class="eyebrow">RUN COMPLETE</p><h2>One more <span>attempt?</span></h2><div class="result-score" id="finalScore">000000</div><p id="resultMessage">A new distance to chase.</p><div class="modal-actions"><button class="primary-button" id="gameOverRestart">Run it back</button><button class="secondary-button" id="gameOverBoard">View leaderboard</button></div></div></div>
+  <div class="modal-backdrop" id="quoteModal" hidden><div class="modal-card"><p class="eyebrow">TOP TEN ACHIEVED</p><h2>Leave your <span>mark.</span></h2><p>Your run made the local Top 10. Add a quote to your score.</p><label for="quoteInput">Your quote</label><textarea id="quoteInput" class="text-input quote-input" maxlength="100" placeholder="A line worth remembering..."></textarea><div class="modal-actions"><button class="primary-button" id="saveQuote">Save score</button><button class="text-button" id="skipQuote">Skip quote</button></div></div></div>
+  <div class="modal-backdrop" id="messageModal" hidden><div class="modal-card"><p class="eyebrow">YARA DASH</p><h2 id="messageTitle">Notice</h2><p id="messageBody"></p><div class="modal-actions"><button class="primary-button" id="closeMessage">Continue</button></div></div></div>
+  <audio id="musicAudio" loop preload="none"></audio>
+  <audio id="jumpAudio" preload="none"></audio>
+  <audio id="crashAudio" preload="none"></audio>
+</body>
+</html>
