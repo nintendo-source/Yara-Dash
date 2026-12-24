@@ -11,6 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
   <script src="./game.js" defer></script>
+<script src="./level-studio.js" defer></script>
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -23,6 +24,7 @@
         <button class="nav-tab" data-page="leaderboard">Leaderboard</button>
         <button class="nav-tab" data-page="customize">Customize</button>
         <button class="nav-tab" data-page="career">Career</button>
+        <button class="nav-tab" data-page="studio">Level Studio</button>
         <button class="nav-tab" data-page="settings">Settings</button>
         <button class="nav-tab" data-page="about">About</button>
       </nav>
@@ -130,6 +132,56 @@
           <button class="runner-skin-card locked" data-skin-style="void"><span class="runner-mini void-mini"></span><b>VOID</b><small>Earn 2,500 total meters</small><em>LOCKED</em></button>
         </div>
         <p class="notice career-note">Career progress and unlocks are saved locally on this device. Cosmetic unlocks never change gameplay physics.</p>
+      </section>
+
+
+      <section class="page" id="page-studio" aria-label="Level Studio">
+        <div class="page-intro studio-intro"><p class="eyebrow">YARA DASH / CREATION TOOLS</p><h1>Build your <span>own rhythm.</span></h1><p>Compose obstacle patterns, sync them to a beat, then test and export your level.</p></div>
+        <div class="studio-shell">
+          <div class="studio-toolbar panel-card">
+            <div class="studio-toolbar-main">
+              <label class="studio-field studio-name-field"><span>LEVEL NAME</span><input id="studioLevelName" maxlength="36" value="Untitled Signal" /></label>
+              <label class="studio-field"><span>BPM</span><input id="studioBpm" type="number" min="50" max="240" value="120" /></label>
+              <label class="studio-field"><span>MEASURES</span><select id="studioMeasures"><option>8</option><option selected>16</option><option>24</option><option>32</option></select></label>
+              <label class="studio-field"><span>SNAP</span><select id="studioSnap"><option value="1">1 beat</option><option value="0.5">1/2 beat</option><option value="0.25" selected>1/4 beat</option></select></label>
+            </div>
+            <div class="studio-toolbar-actions">
+              <button class="secondary-button" id="studioSave">Save</button>
+              <button class="secondary-button" id="studioLoad">Load</button>
+              <button class="secondary-button" id="studioImport">Import</button>
+              <button class="secondary-button" id="studioExport">Export JSON</button>
+              <input id="studioImportFile" type="file" accept=".json,.yara.json,application/json" hidden />
+            </div>
+          </div>
+          <div class="studio-workspace">
+            <aside class="studio-sidebar panel-card">
+              <div class="studio-side-heading"><span class="eyebrow">PALETTE</span><span class="muted-label">PLACE OBJECTS</span></div>
+              <button class="studio-tool active" data-tool="select"><i class="tool-glyph select-glyph"></i><span><b>Select</b><small>Move or inspect objects</small></span><kbd>V</kbd></button>
+              <button class="studio-tool" data-tool="spike"><i class="tool-glyph spike-glyph"></i><span><b>Spike</b><small>Ground hazard</small></span><kbd>1</kbd></button>
+              <button class="studio-tool" data-tool="block"><i class="tool-glyph block-glyph"></i><span><b>Block</b><small>Solid obstacle</small></span><kbd>2</kbd></button>
+              <button class="studio-tool" data-tool="pad"><i class="tool-glyph pad-glyph"></i><span><b>Jump pad</b><small>Automatic boost</small></span><kbd>3</kbd></button>
+              <button class="studio-tool" data-tool="orb"><i class="tool-glyph orb-glyph"></i><span><b>Energy orb</b><small>Mid-air boost</small></span><kbd>4</kbd></button>
+              <button class="studio-tool" data-tool="deck"><i class="tool-glyph deck-glyph"></i><span><b>Platform</b><small>Elevated landing</small></span><kbd>5</kbd></button>
+              <button class="studio-tool" data-tool="portal"><i class="tool-glyph portal-glyph"></i><span><b>Ship portal</b><small>Flight section</small></span><kbd>6</kbd></button>
+              <div class="studio-selection" id="studioSelection"><span class="eyebrow">SELECTION</span><b>Nothing selected</b><small>Choose an object on the timeline.</small></div>
+              <button class="secondary-button studio-delete" id="studioDelete" disabled>Delete selected</button>
+            </aside>
+            <div class="studio-main">
+              <div class="studio-editor-card panel-card">
+                <div class="studio-editor-head"><div><span class="eyebrow">ARRANGEMENT / 4⁄4 GRID</span><b>Timeline</b></div><div class="studio-legend"><span><i class="legend-spike"></i>Hazard</span><span><i class="legend-boost"></i>Boost</span><span><i class="legend-mode"></i>Mode</span></div></div>
+                <div class="studio-canvas-wrap"><canvas id="studioCanvas" width="1280" height="430" aria-label="Level timeline editor"></canvas></div>
+                <div class="studio-hint">Click an empty cell to place · Click an object to select · Delete or Backspace removes it · Drag selected objects to reposition</div>
+              </div>
+              <div class="studio-transport panel-card">
+                <div class="studio-transport-left"><button class="primary-button" id="studioPlay">Playtest</button><button class="secondary-button" id="studioStop">Stop</button><span class="studio-time" id="studioTime">00:00.0</span></div>
+                <div class="studio-transport-right"><label class="studio-audio-upload">Add music<input id="studioAudio" type="file" accept="audio/mpeg,.mp3" /></label><span id="studioAudioName">No track loaded</span></div>
+              </div>
+              <div class="studio-preview-card panel-card"><div class="studio-editor-head"><div><span class="eyebrow">LIVE SIMULATION</span><b>Playtest viewport</b></div><span class="muted-label" id="studioTestStatus">READY</span></div><canvas id="studioPreview" width="1280" height="230" aria-label="Level playtest preview"></canvas></div>
+              <div class="studio-footer-actions"><button class="secondary-button" id="studioClear">Clear level</button><span id="studioStatus" role="status">Unsaved changes</span><span class="studio-duration" id="studioDuration">16 BARS · 32 SECONDS</span></div>
+            </div>
+          </div>
+          <p class="studio-note">Levels are saved in this browser or exported as JSON. This first editor build is client-side: publishing levels to a shared community library will need a server endpoint.</p>
+        </div>
       </section>
 
       <section class="page" id="page-about" aria-label="About">
